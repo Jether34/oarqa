@@ -1,0 +1,48 @@
+name: Deploy VerifyPlane Pages frontend
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/dashboard/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/deploy-prod.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verifyplane-pages-production
+  cancel-in-progress: false
+
+jobs:
+  pages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build static dashboard
+        run: npm run build -w @verifyplane/dashboard
+        env:
+          NEXT_PUBLIC_API_URL: ${{ secrets.VERIFYPLANE_API_URL }}
+          NEXT_PUBLIC_MCP_URL: ${{ vars.VERIFYPLANE_MCP_URL }}
+
+      - name: Configure Pages API binding and deploy production assets
+        if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && env.VERIFYPLANE_API_URL != '' }}
+        working-directory: apps/dashboard
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          VERIFYPLANE_API_URL: ${{ secrets.VERIFYPLANE_API_URL }}
+        run: |
+          printf '%s' "$VERIFYPLANE_API_URL" | npx wrangler pages secret put VERIFYPLANE_API_URL --project-name oarqa
+          npx wrangler pages deploy out --project-name oarqa --branch main --commit-hash "$GITHUB_SHA"
