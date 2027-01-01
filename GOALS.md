@@ -34,6 +34,6 @@
   - Verified: production build generated `/cookbook`; route smoke passed and browser search/tab interaction passed. Optional `MCP_API_KEY` bearer validation uses constant-time comparison; `npm.cmd test -w @verifyplane/mcp-server` passed 2/2 including key acceptance/rejection cases. Dashboard key issuance and arbitrary `verifyplane.config.ts` loading remain clearly documented as unimplemented.
 - [x] **M14 — Fintech Demo Polish & Final Verification:** Real balance/ledger UI with valid and injected duplicate webhook actions; full workspace typechecks, production builds, and route/service smoke checks.
   - Verified: `npm.cmd run typecheck` passed; `npm.cmd run build` passed MCP, E2E, fintech backend, and dashboard production builds; `npm.cmd run test:e2e` passed 4/4; `npm.cmd run test:smoke` passed all public routes, authenticated dashboard flows, fintech API, MCP, orchestrator, and PGlite checks; from `services/orchestrator`, `go test -count=1 ./...` and `go build ./...` passed.
-  - Push evidence: pending final commit and push to `origin/main`.
+  - Push evidence: commit `f3f358b` (`Polish fintech payment and ledger demo`) pushed to `origin/main`.
 - M11–M13 push: commit `8e08544` (`Build public VerifyPlane product site and cookbook`) pushed to `origin/main`.
-- M14 push: final verification, demo polish, and goal receipt pushed as the commit recorded below.
+- M14 push: demo polish and verified implementation pushed as commit `f3f358b`.
