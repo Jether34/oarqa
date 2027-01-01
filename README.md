@@ -1,0 +1,23 @@
+# VerifyPlane
+
+VerifyPlane runs deterministic full-stack checks for agent-authored changes. The repository includes a TypeScript MCP server, Go run orchestrator, Playwright fintech fixtures, and a Next.js dashboard.
+
+## Local services
+
+| Service | URL |
+| --- | --- |
+| Fintech demo | `http://localhost:3000` |
+| Fintech API | `http://localhost:3001` |
+| MCP HTTP | `http://localhost:3002/mcp` |
+| Dashboard | `http://localhost:3003` |
+| Orchestrator | `http://localhost:8081` |
+
+Run `npm.cmd run typecheck`, `npm.cmd run build`, `npm.cmd run test:e2e`, and `npm.cmd run test:smoke` from the repository root. Go checks run from `services/orchestrator` with `go test ./...` and `go build ./...`.
+
+## Production configuration
+
+Copy `deploy/oci/.env.example` to `deploy/oci/.env` on a secured deployment host. Set a DNS name in `VERIFYPLANE_DOMAIN`, unique database credentials, a high-entropy `MCP_API_KEY`, a base64url HMAC secret of at least 32 bytes, and the exact frontend origin in `CORS_ALLOWED_ORIGINS`. Then run `deploy/oci/setup-oci.sh`. Caddy terminates TLS on ports 80/443 and routes `/mcp` to MCP and `/api/*` to the orchestrator. PostgreSQL, MCP, and orchestrator ports are private to the Compose network.
+
+The current dashboard supports `NEXT_PUBLIC_API_URL` for direct browser-to-orchestrator demo runs and `NEXT_PUBLIC_MCP_URL` for the Claude setup command. Leave the API URL empty to use the local same-origin demo route. These public values are build-time configuration and must not contain secrets.
+
+Production endpoints are intentionally omitted until an authenticated OCI deployment and Cloudflare deployment have both been completed and verified. The local dashboard account store is not a hosted identity or API-key issuance service yet.

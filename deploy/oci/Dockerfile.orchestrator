@@ -1,0 +1,24 @@
+FROM --platform=$BUILDPLATFORM golang:1.24-bookworm AS go-build
+ARG TARGETOS
+ARG TARGETARCH
+WORKDIR /src
+COPY services/orchestrator/go.mod services/orchestrator/go.sum ./
+RUN go mod download
+COPY services/orchestrator/ ./
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /verifyplane-orchestrator .
+
+FROM node:24-bookworm
+ENV NODE_ENV=production VERIFYPLANE_MODE=native VERIFYPLANE_REPO=/workspace ORCHESTRATOR_ADDR=0.0.0.0:8081
+WORKDIR /workspace
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
+COPY package.json package-lock.json ./
+COPY apps/dashboard/package.json apps/dashboard/package.json
+COPY examples/fintech-demo-app/package.json examples/fintech-demo-app/package.json
+COPY packages/e2e-runner/package.json packages/e2e-runner/package.json
+COPY packages/mcp-server/package.json packages/mcp-server/package.json
+RUN npm ci
+COPY . .
+RUN npm run build -w @verifyplane/fintech-demo && npm run build -w @verifyplane/e2e-runner && npx playwright install --with-deps chromium
+COPY --from=go-build /verifyplane-orchestrator /usr/local/bin/verifyplane-orchestrator
+EXPOSE 8081
+CMD ["verifyplane-orchestrator"]

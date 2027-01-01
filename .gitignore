@@ -11,3 +11,10 @@ test-results/
 .env.*
 !.env.example
 *.tsbuildinfo
+.oci/
+**/.oci/
+.wrangler/
+**/.wrangler/
+.dev.vars
+*.pem
+*.key

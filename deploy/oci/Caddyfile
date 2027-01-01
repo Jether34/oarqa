@@ -1,0 +1,20 @@
+{$VERIFYPLANE_DOMAIN} {
+	encode zstd gzip
+
+	@health path /health
+	handle @health {
+		reverse_proxy orchestrator:8081
+	}
+
+	handle /mcp* {
+		reverse_proxy mcp:3002
+	}
+
+	handle_path /api/* {
+		reverse_proxy orchestrator:8081
+	}
+
+	handle {
+		respond "VerifyPlane API gateway" 200
+	}
+}

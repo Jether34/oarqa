@@ -10,6 +10,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -75,6 +76,51 @@ func (s *Server) respond(w http.ResponseWriter, value any, status int) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(value)
+}
+
+func allowedCORSOrigin(origin, configured string) string {
+	if origin == "" {
+		return ""
+	}
+	parsed, err := url.Parse(origin)
+	if err != nil || parsed.Scheme == "" || parsed.Host == "" || parsed.User != nil || parsed.Path != "" || parsed.RawQuery != "" || parsed.Fragment != "" {
+		return ""
+	}
+	normalized := parsed.Scheme + "://" + parsed.Host
+	for _, item := range strings.Split(configured, ",") {
+		if strings.TrimSpace(item) == normalized {
+			return normalized
+		}
+	}
+	if parsed.Scheme == "http" && parsed.Hostname() == "localhost" && parsed.Port() == "3003" {
+		return normalized
+	}
+	if parsed.Scheme == "https" && strings.HasSuffix(parsed.Hostname(), ".pages.dev") {
+		return normalized
+	}
+	return ""
+}
+
+func corsMiddleware(next http.Handler, configured string) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		origin := r.Header.Get("Origin")
+		allowed := allowedCORSOrigin(origin, configured)
+		if allowed != "" {
+			w.Header().Set("Access-Control-Allow-Origin", allowed)
+			w.Header().Add("Vary", "Origin")
+			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+			w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
+		}
+		if r.Method == http.MethodOptions {
+			if origin != "" && allowed == "" {
+				http.Error(w, "origin not allowed", http.StatusForbidden)
+				return
+			}
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func (s *Server) start(w http.ResponseWriter, r *http.Request) {
@@ -680,8 +726,9 @@ func main() {
 	})
 	mux.HandleFunc("/runs", server.start)
 	mux.HandleFunc("/runs/", server.get)
-	log.Printf("orchestrator listening at 127.0.0.1:8081 (mode=%s)", mode)
-	log.Fatal(http.ListenAndServe(env("ADDR", "127.0.0.1:8081"), mux))
+	address := env("ORCHESTRATOR_ADDR", env("ADDR", "127.0.0.1:8081"))
+	log.Printf("orchestrator listening at %s (mode=%s)", address, mode)
+	log.Fatal(http.ListenAndServe(address, corsMiddleware(mux, os.Getenv("CORS_ALLOWED_ORIGINS"))))
 }
 
 func env(key, fallback string) string {

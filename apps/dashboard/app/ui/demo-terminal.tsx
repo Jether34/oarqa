@@ -14,6 +14,25 @@ export function DemoTerminal() {
     setBusy(true);
     setRun(null);
     try {
+      const apiBase = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "");
+      if (apiBase) {
+        const runId = `run_site_${crypto.randomUUID().replaceAll("-", "").slice(0, 24)}`;
+        const startedResponse = await fetch(`${apiBase}/runs?run_id=${encodeURIComponent(runId)}`, {
+          method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ repository: "local/oarqa-demo", commit_sha: process.env.NEXT_PUBLIC_APP_COMMIT_SHA ?? "0000000", profile }),
+        });
+        const started = await startedResponse.json() as Run;
+        if (!startedResponse.ok) throw new Error(started.error ?? `HTTP ${startedResponse.status}`);
+        const deadline = Date.now() + 240_000;
+        while (Date.now() < deadline) {
+          const response = await fetch(`${apiBase}/runs/${encodeURIComponent(runId)}`, { cache: "no-store" });
+          const value = await response.json() as Run;
+          if (!response.ok) throw new Error(value.error ?? `HTTP ${response.status}`);
+          if (["passed", "failed", "error"].includes(value.status)) { setRun(value); return; }
+          await new Promise((resolve) => window.setTimeout(resolve, 300));
+        }
+        throw new Error("Verification exceeded the four-minute demo limit.");
+      }
       const response = await fetch("/api/demo", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ profile }) });
       const value = await response.json() as Run;
       if (!response.ok) throw new Error(value.error ?? `HTTP ${response.status}`);
@@ -26,7 +45,8 @@ export function DemoTerminal() {
   }
 
   async function copy() {
-    await navigator.clipboard.writeText("claude mcp add --transport http verifyplane http://127.0.0.1:3002/mcp");
+    const mcpUrl = process.env.NEXT_PUBLIC_MCP_URL ?? "http://127.0.0.1:3002/mcp";
+    await navigator.clipboard.writeText(`claude mcp add --transport http verifyplane ${mcpUrl}`);
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1800);
   }
@@ -46,6 +66,6 @@ export function DemoTerminal() {
       {run?.run_id && <div className="run-id">run {run.run_id} · DB changes {run.diff?.inserted ?? 0} inserted / {run.diff?.deleted ?? 0} deleted</div>}
     </div>
     <div className="terminal-actions"><button className="button button-ghost" onClick={() => verify("payments-bug-injected")} disabled={busy}>{busy ? "Running…" : "Inject duplicate"}</button><button className="button button-green" onClick={() => verify("payments-pr")} disabled={busy}>{busy ? "Running…" : "Run fixed check ↗"}</button></div>
-    <div className="terminal-copy"><code>claude mcp add --transport http verifyplane http://127.0.0.1:3002/mcp</code><button onClick={copy} aria-label="Copy Claude MCP command">{copied ? "Copied ✓" : "Copy"}</button></div>
+    <div className="terminal-copy"><code>claude mcp add --transport http verifyplane {process.env.NEXT_PUBLIC_MCP_URL ?? "http://127.0.0.1:3002/mcp"}</code><button onClick={copy} aria-label="Copy Claude MCP command">{copied ? "Copied ✓" : "Copy"}</button></div>
   </div>;
 }

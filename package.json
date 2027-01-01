@@ -2,7 +2,7 @@
   "name": "verifyplane",
   "private": true,
   "workspaces": ["packages/*", "apps/*", "examples/fintech-demo-app"],
-  "scripts": {"typecheck": "npm run typecheck -w @verifyplane/mcp-server && npm run typecheck -w @verifyplane/e2e-runner && npm run typecheck -w @verifyplane/fintech-demo && npm run typecheck -w @verifyplane/dashboard", "build": "npm run build -w @verifyplane/mcp-server && npm run build -w @verifyplane/e2e-runner && npm run build -w @verifyplane/fintech-demo && npm run build -w @verifyplane/dashboard", "test:e2e": "npm run test:e2e -w @verifyplane/e2e-runner", "test:smoke": "node apps/dashboard/scripts/smoke.mjs"},
+  "scripts": {"typecheck": "npm run typecheck -w @verifyplane/mcp-server && npm run typecheck -w @verifyplane/e2e-runner && npm run typecheck -w @verifyplane/fintech-demo && npm run typecheck -w @verifyplane/dashboard", "build": "npm run build -w @verifyplane/mcp-server && npm run build -w @verifyplane/e2e-runner && npm run build -w @verifyplane/fintech-demo && npm run build -w @verifyplane/dashboard", "test:e2e": "npm run test:e2e -w @verifyplane/e2e-runner", "test:smoke": "node apps/dashboard/scripts/smoke.mjs", "validate:deploy": "node deploy/oci/validate.mjs"},
   "devDependencies": {"yaml": "^2.8.1"},
   "engines": {"node": ">=20"}
 }

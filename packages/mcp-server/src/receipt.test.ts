@@ -1,13 +1,21 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { formatReceiptMarkdown, signReceipt, verifyReceipt } from "./receipt.js";
-import { isAuthorizedMcpRequest } from "./http-auth.js";
+import { corsOrigin, isAuthorizedMcpRequest } from "./http-auth.js";
 
 test("optional MCP bearer key accepts only the configured token", () => {
   assert.equal(isAuthorizedMcpRequest(undefined, undefined), true);
   assert.equal(isAuthorizedMcpRequest(undefined, "vp_live_secret"), false);
   assert.equal(isAuthorizedMcpRequest("Bearer wrong", "vp_live_secret"), false);
   assert.equal(isAuthorizedMcpRequest("Bearer vp_live_secret", "vp_live_secret"), true);
+});
+
+test("MCP CORS permits the local dashboard and HTTPS Pages sites only", () => {
+  assert.equal(corsOrigin("http://localhost:3003"), "http://localhost:3003");
+  assert.equal(corsOrigin("https://oarqa.pages.dev"), "https://oarqa.pages.dev");
+  assert.equal(corsOrigin("https://evil.pages.dev.example.com"), undefined);
+  assert.equal(corsOrigin("http://oarqa.pages.dev"), undefined);
+  assert.equal(corsOrigin("https://custom.example.com", "https://custom.example.com"), "https://custom.example.com");
 });
 
 test("receipt signature verifies, detects tampering, and formats a PR summary", () => {

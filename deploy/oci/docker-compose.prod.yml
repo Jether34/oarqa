@@ -1,0 +1,78 @@
+name: verifyplane
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-verifyplane}
+      POSTGRES_USER: ${POSTGRES_USER:-verifyplane}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/oci/.env}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [internal]
+
+  orchestrator:
+    build:
+      context: ../..
+      dockerfile: deploy/oci/Dockerfile.orchestrator
+    restart: unless-stopped
+    environment:
+      VERIFYPLANE_MODE: native
+      VERIFYPLANE_REPO: /workspace
+      VERIFYPLANE_COMPOSE: /workspace/docker-compose.yml
+      ORCHESTRATOR_ADDR: 0.0.0.0:8081
+      DATABASE_URL: postgres://${POSTGRES_USER:-verifyplane}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-verifyplane}?sslmode=disable
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
+    depends_on:
+      postgres: { condition: service_healthy }
+    expose: ["8081"]
+    networks: [internal]
+
+  mcp:
+    build:
+      context: ../..
+      dockerfile: deploy/oci/Dockerfile.mcp
+    restart: unless-stopped
+    environment:
+      MCP_TRANSPORT: http
+      MCP_BIND_HOST: 0.0.0.0
+      PORT: 3002
+      ORCHESTRATOR_URL: http://orchestrator:8081
+      MCP_API_KEY: ${MCP_API_KEY:?set MCP_API_KEY in deploy/oci/.env}
+      VERIFYPLANE_HMAC_SECRET: ${VERIFYPLANE_HMAC_SECRET:?set VERIFYPLANE_HMAC_SECRET in deploy/oci/.env}
+      RECEIPT_KEY_ID: ${RECEIPT_KEY_ID:-verifyplane-hmac-v1}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
+    depends_on: [orchestrator]
+    expose: ["3002"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3002/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [internal]
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      VERIFYPLANE_DOMAIN: ${VERIFYPLANE_DOMAIN:?set VERIFYPLANE_DOMAIN in deploy/oci/.env}
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on: [mcp, orchestrator]
+    networks: [internal]
+
+networks:
+  internal:
+    driver: bridge
+volumes:
+  postgres-data:
+  caddy-data:
+  caddy-config:

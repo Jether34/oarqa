@@ -7,3 +7,16 @@ export function isAuthorizedMcpRequest(header: string | undefined, expectedKey: 
   const expected = Buffer.from(expectedKey);
   return supplied.length === expected.length && timingSafeEqual(supplied, expected);
 }
+
+export function corsOrigin(origin: string | undefined, configured = ""): string | undefined {
+  if (!origin) return undefined;
+  try {
+    const parsed = new URL(origin);
+    const normalized = parsed.origin;
+    const extras = configured.split(",").map((value) => value.trim()).filter(Boolean);
+    if (extras.includes(normalized)) return normalized;
+    if (parsed.protocol === "http:" && parsed.hostname === "localhost" && parsed.port === "3003") return normalized;
+    if (parsed.protocol === "https:" && parsed.hostname.endsWith(".pages.dev")) return normalized;
+  } catch { return undefined; }
+  return undefined;
+}
