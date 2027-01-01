@@ -1,0 +1,8 @@
+{
+  "name": "verifyplane",
+  "private": true,
+  "workspaces": ["packages/*", "examples/fintech-demo-app"],
+  "scripts": {"typecheck": "npm run typecheck -w @verifyplane/mcp-server && npm run typecheck -w @verifyplane/e2e-runner && npm run typecheck -w @verifyplane/fintech-demo", "build": "npm run build -w @verifyplane/mcp-server && npm run build -w @verifyplane/e2e-runner && npm run build -w @verifyplane/fintech-demo", "test:e2e": "npm run test:e2e -w @verifyplane/e2e-runner"},
+  "devDependencies": {"yaml": "^2.8.1"},
+  "engines": {"node": ">=20"}
+}

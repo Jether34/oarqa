@@ -1,0 +1,2 @@
+CREATE TABLE IF NOT EXISTS webhook_events(event_id text PRIMARY KEY, received_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS ledger_entries(id bigserial PRIMARY KEY,event_id text NOT NULL,account text NOT NULL,debit bigint NOT NULL DEFAULT 0,credit bigint NOT NULL DEFAULT 0,created_at timestamptz NOT NULL DEFAULT now(),CHECK(debit>=0 AND credit>=0),CHECK((debit=0) <> (credit=0)));

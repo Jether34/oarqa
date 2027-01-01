@@ -1,0 +1,27 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment: { POSTGRES_USER: verify, POSTGRES_PASSWORD: verify, POSTGRES_DB: verify }
+    ports: ["5432:5432"]
+    healthcheck: {test: ["CMD-SHELL", "pg_isready -U verify"], interval: 2s, timeout: 2s, retries: 30}
+    volumes: ["./examples/fintech-demo-app/schema.sql:/docker-entrypoint-initdb.d/001-schema.sql:ro"]
+  demo:
+    build: {context: ./examples/fintech-demo-app}
+    environment: { DATABASE_URL: postgres://verify:verify@postgres:5432/verify }
+    depends_on: {postgres: {condition: service_healthy}}
+    ports: ["3001:3001"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+  web:
+    build: {context: ./examples/fintech-demo-app}
+    command: ["npm", "run", "dev:web"]
+    depends_on: {demo: {condition: service_started}}
+    ports: ["3000:3000"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 3s
+      timeout: 3s
+      retries: 30

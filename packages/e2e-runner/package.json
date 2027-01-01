@@ -1,0 +1,1 @@
+{"name":"@verifyplane/e2e-runner","version":"0.1.0","type":"module","scripts":{"build":"tsc -p tsconfig.json","typecheck":"tsc --noEmit -p tsconfig.json","test:e2e":"playwright test"},"devDependencies":{"@playwright/test":"1.56.1","typescript":"^5.9.0","@types/node":"^24.0.0"}}
