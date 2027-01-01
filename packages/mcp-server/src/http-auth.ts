@@ -1,4 +1,7 @@
-import { timingSafeEqual } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
+import { Pool } from "pg";
+
+const apiKeyPools = new Map<string, Pool>();
 
 export function isAuthorizedMcpRequest(header: string | undefined, expectedKey: string | undefined): boolean {
   if (!expectedKey) return true;
@@ -19,4 +22,17 @@ export function corsOrigin(origin: string | undefined, configured = ""): string 
     if (parsed.protocol === "https:" && parsed.hostname.endsWith(".pages.dev")) return normalized;
   } catch { return undefined; }
   return undefined;
+}
+
+export async function isAuthorizedMcpRequestAsync(header: string | undefined, staticKey: string | undefined, databaseUrl: string | undefined): Promise<boolean> {
+  if (staticKey) return isAuthorizedMcpRequest(header, staticKey);
+  if (!databaseUrl) return true;
+  if (!header?.startsWith("Bearer ")) return false;
+  const token = header.slice(7);
+  if (!token.startsWith("vp_live_") || token.length > 200) return false;
+  let pool = apiKeyPools.get(databaseUrl);
+  if (!pool) { pool = new Pool({ connectionString: databaseUrl, max: 2, idleTimeoutMillis: 30_000, connectionTimeoutMillis: 3000 }); apiKeyPools.set(databaseUrl, pool); }
+  const hash = createHash("sha256").update(token).digest("hex");
+  const result = await pool.query("SELECT EXISTS(SELECT 1 FROM verifyplane.api_keys WHERE key_hash=$1 AND revoked_at IS NULL) AS valid", [hash]);
+  return result.rows[0]?.valid === true;
 }

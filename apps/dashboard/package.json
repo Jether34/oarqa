@@ -3,13 +3,14 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev -H 127.0.0.1 -p 3003",
+    "dev": "wrangler pages dev out --port 3003 --binding VERIFYPLANE_API_URL=http://127.0.0.1:8081",
+    "dev:next": "next dev -H 127.0.0.1 -p 3003",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "build": "next build",
-    "start": "next start -H 127.0.0.1 -p 3003"
+    "start": "wrangler pages dev out --port 3003 --binding VERIFYPLANE_API_URL=http://127.0.0.1:8081",
+    "deploy:pages": "wrangler pages deploy out --project-name oarqa"
   },
   "dependencies": {
-    "@electric-sql/pglite": "^0.6.4",
     "next": "16.5.3",
     "react": "19.2.0",
     "react-dom": "19.2.0"

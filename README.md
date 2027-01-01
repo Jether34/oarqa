@@ -12,11 +12,11 @@ VerifyPlane runs deterministic full-stack checks for agent-authored changes. The
 | Dashboard | `http://localhost:3003` |
 | Orchestrator | `http://localhost:8081` |
 
-Run `npm.cmd run typecheck`, `npm.cmd run build`, `npm.cmd run test:e2e`, and `npm.cmd run test:smoke` from the repository root. Go checks run from `services/orchestrator` with `go test ./...` and `go build ./...`.
+Run `npm.cmd run typecheck`, `npm.cmd run build`, `npm.cmd run test:e2e`, and `npm.cmd run test:smoke` from the repository root. The dashboard build is a static Next.js export with a Cloudflare Pages Function API proxy; `npm.cmd run dev -w @verifyplane/dashboard` serves it through Wrangler on port 3003. Go checks run from `services/orchestrator` with `go test ./...` and `go build ./...`.
 
 ## Production configuration
 
-Copy `deploy/oci/.env.example` to `deploy/oci/.env` on a secured deployment host. Set a DNS name in `VERIFYPLANE_DOMAIN`, unique database credentials, a high-entropy `MCP_API_KEY`, a base64url HMAC secret of at least 32 bytes, and the exact frontend origin in `CORS_ALLOWED_ORIGINS`. Then run `deploy/oci/setup-oci.sh`. Caddy terminates TLS on ports 80/443 and routes `/mcp` to MCP and `/api/*` to the orchestrator. PostgreSQL, MCP, and orchestrator ports are private to the Compose network.
+Copy `deploy/oci/.env.example` to `deploy/oci/.env` on a secured deployment host. Set a DNS name in `VERIFYPLANE_DOMAIN`, unique database credentials, a base64url HMAC secret of at least 32 bytes, and the exact frontend origin in `CORS_ALLOWED_ORIGINS`. Then run `deploy/oci/setup-oci.sh`. Caddy terminates TLS on ports 80/443 and routes `/mcp` to MCP and `/api/*` to the orchestrator. PostgreSQL, MCP, and orchestrator ports are private to the Compose network. User API keys are stored as SHA-256 hashes in PostgreSQL and checked by the MCP service.
 
 The current dashboard supports `NEXT_PUBLIC_API_URL` for direct browser-to-orchestrator demo runs and `NEXT_PUBLIC_MCP_URL` for the Claude setup command. Leave the API URL empty to use the local same-origin demo route. These public values are build-time configuration and must not contain secrets.
 

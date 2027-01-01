@@ -3,9 +3,13 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net"
@@ -53,6 +57,7 @@ type Run struct {
 	Diff       map[string]any `json:"diff,omitempty"`
 	Error      string         `json:"error,omitempty"`
 	Checks     checkCounts    `json:"checks"`
+	Receipt    map[string]any `json:"receipt,omitempty"`
 	runtimeDir string
 }
 
@@ -63,13 +68,18 @@ type startRequest struct {
 }
 
 type Server struct {
-	mu      sync.RWMutex
-	runMu   sync.Mutex
-	runs    map[string]*Run
-	mode    string
-	compose string
-	repo    string
-	dbURL   string
+	mu           sync.RWMutex
+	dbMu         sync.Mutex
+	runMu        sync.Mutex
+	runs         map[string]*Run
+	pool         *pgxpool.Pool
+	dbReady      bool
+	receiptKey   []byte
+	receiptKeyID string
+	mode         string
+	compose      string
+	repo         string
+	dbURL        string
 }
 
 func (s *Server) respond(w http.ResponseWriter, value any, status int) {
@@ -124,6 +134,10 @@ func corsMiddleware(next http.Handler, configured string) http.Handler {
 }
 
 func (s *Server) start(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodGet {
+		s.listRuns(w, r)
+		return
+	}
 	if r.Method != http.MethodPost {
 		http.Error(w, "POST required", http.StatusMethodNotAllowed)
 		return
@@ -166,6 +180,9 @@ func (s *Server) get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := strings.TrimPrefix(r.URL.Path, "/runs/")
+	if strings.HasSuffix(id, "/receipt") {
+		id = strings.TrimSuffix(id, "/receipt")
+	}
 	s.mu.RLock()
 	current := s.runs[id]
 	if current == nil {
@@ -175,7 +192,72 @@ func (s *Server) get(w http.ResponseWriter, r *http.Request) {
 	}
 	copyRun := *current
 	s.mu.RUnlock()
+	if copyRun.FinishedAt != nil {
+		copyRun.Receipt = s.signedReceipt(copyRun)
+	}
 	s.respond(w, &copyRun, http.StatusOK)
+}
+
+func (s *Server) listRuns(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+	if _, _, err := s.sessionUser(ctx, r); err != nil {
+		status := http.StatusUnauthorized
+		if !errors.Is(err, pgx.ErrNoRows) {
+			status = http.StatusServiceUnavailable
+		}
+		s.respond(w, map[string]string{"error": "not authenticated"}, status)
+		return
+	}
+	s.mu.RLock()
+	runs := make([]Run, 0, len(s.runs))
+	for _, run := range s.runs {
+		copyRun := *run
+		if copyRun.FinishedAt != nil {
+			copyRun.Receipt = s.signedReceipt(copyRun)
+		}
+		runs = append(runs, copyRun)
+	}
+	s.mu.RUnlock()
+	sort.Slice(runs, func(i, j int) bool { return runs[i].Started.After(runs[j].Started) })
+	if len(runs) > 25 {
+		runs = runs[:25]
+	}
+	s.respond(w, map[string]any{"runs": runs}, http.StatusOK)
+}
+
+func (s *Server) signedReceipt(run Run) map[string]any {
+	if run.FinishedAt == nil || run.CommitSHA == "" || run.Repository == "" || run.Profile == "" {
+		return nil
+	}
+	status := run.Status
+	if status != "passed" && status != "failed" && status != "error" {
+		return nil
+	}
+	checks := map[string]any{"passed": run.Checks.Passed, "failed": run.Checks.Failed, "skipped": run.Checks.Skipped}
+	createdAt := run.FinishedAt.UTC().Format(time.RFC3339Nano)
+	artifact := canonicalJSON(map[string]any{"run_id": run.ID, "status": status, "repository": run.Repository, "commit_sha": run.CommitSHA, "profile": run.Profile, "checks": checks, "error": run.Error, "diff": run.Diff})
+	digest := sha256.Sum256(artifact)
+	body := map[string]any{"schema_version": "verifyplane.receipt/v1", "receipt_id": "rcpt_" + run.ID, "run_id": run.ID, "repository": run.Repository, "commit_sha": run.CommitSHA, "profile": run.Profile, "status": status, "checks": checks, "created_at": createdAt, "artifact_digest": hex.EncodeToString(digest[:])}
+	canonical := canonicalJSON(body)
+	mac := hmac.New(sha256.New, s.receiptKey)
+	_, _ = mac.Write(canonical)
+	receipt := make(map[string]any, len(body)+1)
+	for key, value := range body {
+		receipt[key] = value
+	}
+	receipt["signature"] = map[string]any{"algorithm": "HMAC-SHA256", "key_id": s.receiptKeyID, "value": base64.RawURLEncoding.EncodeToString(mac.Sum(nil))}
+	return receipt
+}
+
+func canonicalJSON(value any) []byte {
+	var buffer bytes.Buffer
+	encoder := json.NewEncoder(&buffer)
+	encoder.SetEscapeHTML(false)
+	if err := encoder.Encode(value); err != nil {
+		return nil
+	}
+	return bytes.TrimSuffix(buffer.Bytes(), []byte("\n"))
 }
 
 func (s *Server) setRun(id, status, failure string, databaseDiff map[string]any, schema string) {
@@ -718,7 +800,24 @@ func main() {
 		mode:    mode,
 		compose: composePath,
 		repo:    repoPath,
-		dbURL:   env("DATABASE_URL", "postgres://verify:verify@127.0.0.1:5432/verify?sslmode=disable"),
+		dbURL:   env("DATABASE_URL", "postgres://postgres:postgres@127.0.0.1:5433/postgres?sslmode=disable"),
+	}
+	encodedKey := os.Getenv("VERIFYPLANE_HMAC_SECRET")
+	if encodedKey == "" {
+		encodedKey = os.Getenv("RECEIPT_HMAC_KEY")
+	}
+	if encodedKey != "" {
+		server.receiptKey, err = base64.RawURLEncoding.DecodeString(encodedKey)
+		if err != nil || len(server.receiptKey) < 32 {
+			log.Fatal("VERIFYPLANE_HMAC_SECRET must be base64url for at least 32 bytes")
+		}
+		server.receiptKeyID = env("RECEIPT_KEY_ID", "verifyplane-hmac-v1")
+	} else {
+		server.receiptKey = make([]byte, 32)
+		if _, err := rand.Read(server.receiptKey); err != nil {
+			log.Fatal("create ephemeral receipt key")
+		}
+		server.receiptKeyID = "ephemeral-process-key"
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/health", func(w http.ResponseWriter, _ *http.Request) {
@@ -726,6 +825,11 @@ func main() {
 	})
 	mux.HandleFunc("/runs", server.start)
 	mux.HandleFunc("/runs/", server.get)
+	mux.HandleFunc("/auth/signup", server.signup)
+	mux.HandleFunc("/auth/login", server.login)
+	mux.HandleFunc("/auth/me", server.me)
+	mux.HandleFunc("/auth/logout", server.logout)
+	mux.HandleFunc("/auth/api-keys", server.createAPIKey)
 	address := env("ORCHESTRATOR_ADDR", env("ADDR", "127.0.0.1:8081"))
 	log.Printf("orchestrator listening at %s (mode=%s)", address, mode)
 	log.Fatal(http.ListenAndServe(address, corsMiddleware(mux, os.Getenv("CORS_ALLOWED_ORIGINS"))))

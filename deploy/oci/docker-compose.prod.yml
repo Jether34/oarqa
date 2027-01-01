@@ -43,7 +43,7 @@ services:
       MCP_BIND_HOST: 0.0.0.0
       PORT: 3002
       ORCHESTRATOR_URL: http://orchestrator:8081
-      MCP_API_KEY: ${MCP_API_KEY:?set MCP_API_KEY in deploy/oci/.env}
+      DATABASE_URL: postgres://${POSTGRES_USER:-verifyplane}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-verifyplane}?sslmode=disable
       VERIFYPLANE_HMAC_SECRET: ${VERIFYPLANE_HMAC_SECRET:?set VERIFYPLANE_HMAC_SECRET in deploy/oci/.env}
       RECEIPT_KEY_ID: ${RECEIPT_KEY_ID:-verifyplane-hmac-v1}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}

@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import { API_BASE } from "../lib/client-api";
 
 type Profile = "payments-bug-injected" | "payments-pr";
-type Run = { run_id: string; status: string; error?: string; diff?: { inserted?: number; deleted?: number } };
+type Run = { run_id: string; status: string; error?: string; diff?: { inserted?: number; deleted?: number }; receipt?: { signature?: { algorithm: string; key_id: string; value: string } } };
 
 export function DemoTerminal() {
   const [run, setRun] = useState<Run | null>(null);
@@ -14,8 +15,7 @@ export function DemoTerminal() {
     setBusy(true);
     setRun(null);
     try {
-      const apiBase = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "");
-      if (apiBase) {
+      const apiBase = API_BASE;
         const runId = `run_site_${crypto.randomUUID().replaceAll("-", "").slice(0, 24)}`;
         const startedResponse = await fetch(`${apiBase}/runs?run_id=${encodeURIComponent(runId)}`, {
           method: "POST", headers: { "content-type": "application/json" },
@@ -32,11 +32,6 @@ export function DemoTerminal() {
           await new Promise((resolve) => window.setTimeout(resolve, 300));
         }
         throw new Error("Verification exceeded the four-minute demo limit.");
-      }
-      const response = await fetch("/api/demo", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ profile }) });
-      const value = await response.json() as Run;
-      if (!response.ok) throw new Error(value.error ?? `HTTP ${response.status}`);
-      setRun(value);
     } catch (error) {
       setRun({ run_id: "local-demo", status: "error", error: error instanceof Error ? error.message : "Verification request failed" });
     } finally {
@@ -63,6 +58,7 @@ export function DemoTerminal() {
       <div className="diff-box"><div><span className="diff-caption">DATABASE DIFF · ledger_entries</span><span className="diff-badge">{failed || (!run && !busy) ? "+2 rows" : passed ? "+2 rows · balanced" : busy ? "checking…" : "+4 rows"}</span></div><code><em>+ </em> customer  debit  12.50 USD</code><code><em>+ </em> cash      credit 12.50 USD</code>{(failed || (!run && !busy)) && <code className="diff-danger"><em>+ </em> customer  debit  12.50 USD <b>← duplicate</b></code>}</div>
       <div className={`terminal-result ${failed ? "result-fail" : passed ? "result-pass" : ""}`}><span>{busy ? "●" : failed ? "✕" : passed ? "✓" : "↳"}</span> {busy ? "Running isolated verification…" : failed ? "Failed · structured telemetry returned to agent" : passed ? "Passed · signed verification receipt ready" : "Self-healing loop: diagnose → patch → verify"}</div>
       {run?.error && <pre className="run-error">{run.error.slice(0, 900)}</pre>}
+      {run?.receipt?.signature && <div className="run-id">{run.receipt.signature.algorithm} receipt · key {run.receipt.signature.key_id} · {run.receipt.signature.value.slice(0, 20)}…</div>}
       {run?.run_id && <div className="run-id">run {run.run_id} · DB changes {run.diff?.inserted ?? 0} inserted / {run.diff?.deleted ?? 0} deleted</div>}
     </div>
     <div className="terminal-actions"><button className="button button-ghost" onClick={() => verify("payments-bug-injected")} disabled={busy}>{busy ? "Running…" : "Inject duplicate"}</button><button className="button button-green" onClick={() => verify("payments-pr")} disabled={busy}>{busy ? "Running…" : "Run fixed check ↗"}</button></div>
