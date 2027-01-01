@@ -23,3 +23,16 @@
 - From `services/orchestrator`: `$env:VERIFYPLANE_TEST_NATIVE='1'; & 'C:\Program Files\Go\bin\go.exe' test -count=1 -v ./...` — passed deterministic diff tests, duplicate-charge bug/fix orchestration test, PGlite row/schema snapshot test (28.61s); `go build ./...` passed.
 - `$env:GO_BIN='C:\Program Files\Go\bin\go.exe'; npm.cmd run test:integration -w @verifyplane/mcp-server` — passed 1/1; MCP HTTP bug run failed with DB diff, webhook replay passed, and stdio fixed run passed with HMAC receipt verification (40.69s).
 - GitHub Actions workflow YAML parsed with the installed `yaml` package; confirmed it invokes the integration gate and appends Markdown to `GITHUB_STEP_SUMMARY`.
+
+## Public product surface milestones (M11–M14)
+
+- [x] **M11 — High-Converting Main Landing Page:** Dark B2B DevTools homepage, live orchestrator-backed bug/fix preview, agent setup copy command, four-step loop, comparison, and proposed transparent pricing.
+  - Verified: `npm.cmd run build` prerendered `/`; `npm.cmd run test:smoke` returned 200 for `/` and confirmed dashboard auth; live demo preview was previously exercised for passing and injected-bug profiles against the Go orchestrator.
+- [x] **M12 — System Architecture & About:** `/system` architecture/security/MCP reference with request and response examples; `/about` mission and engineering philosophy for the 2027 agentic coding era.
+  - Verified: production build generated `/system` and `/about`; `npm.cmd run test:smoke` returned 200 for both.
+- [x] **M13 — Developer Cookbook:** Searchable recipes for Claude Code, Cursor/Windsurf, ledger idempotency, GitHub Actions, and extending Playwright plus DB diff assertions. Explicitly records current auth and config-loader limits.
+  - Verified: production build generated `/cookbook`; route smoke passed and browser search/tab interaction passed. Optional `MCP_API_KEY` bearer validation uses constant-time comparison; `npm.cmd test -w @verifyplane/mcp-server` passed 2/2 including key acceptance/rejection cases. Dashboard key issuance and arbitrary `verifyplane.config.ts` loading remain clearly documented as unimplemented.
+- [ ] **M14 — Fintech Demo Polish & Final Verification:** Real balance/ledger UI with valid and injected duplicate webhook actions; full workspace typechecks, production builds, and route/service smoke checks.
+  - Verified: `npm.cmd run typecheck` passed; `npm.cmd run build` passed MCP, E2E, fintech backend, and dashboard production builds; `npm.cmd run test:e2e` passed 4/4; `npm.cmd run test:smoke` passed all public routes, authenticated dashboard flows, fintech API, MCP, orchestrator, and PGlite checks; from `services/orchestrator`, `go test -count=1 ./...` and `go build ./...` passed.
+  - Push evidence: pending final commit and push to `origin/main`.
+- M11–M13 push: commit `8e08544` (`Build public VerifyPlane product site and cookbook`) pushed to `origin/main`.
