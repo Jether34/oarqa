@@ -1,28 +1,32 @@
 name: VerifyPlane PR verification
 on: [pull_request]
-permissions: {contents: read, checks: write}
+permissions:
+  contents: read
+  checks: write
 jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: {node-version: 24, cache: npm}
+        with:
+          node-version: 24
+          cache: npm
       - uses: actions/setup-go@v5
-        with: {go-version: '1.23'}
+        with:
+          go-version: '1.23'
       - run: npm ci
       - run: npm run typecheck && npm run build
       - run: npm exec --workspace @verifyplane/fintech-demo -- next build
-      - run: docker compose up -d --build
       - run: npx playwright install --with-deps chromium
-      - name: Prove injected duplicate charge fails verification
-        shell: bash
-        run: |
-          if INJECT_DUPLICATE_BUG=1 npm run test:e2e; then
-            echo "Expected the duplicate-charge invariant to fail" >&2
-            exit 1
-          fi
-      - name: Verify patched idempotent webhook flow
-        run: npm run test:e2e
-      - if: always()
-        run: docker compose down -v
+      - name: Test signed receipts
+        run: npm test -w @verifyplane/mcp-server
+      - name: Test orchestrator snapshots and cleanup
+        working-directory: services/orchestrator
+        run: go test -count=1 ./... && go build ./...
+      - name: Exercise MCP HTTP and stdio, injected failure, replay, and signed pass receipt
+        working-directory: services/orchestrator
+        env:
+          VERIFYPLANE_TEST_NATIVE: '1'
+          VERIFYPLANE_TEST_MODE: native
+        run: npm run test:integration --prefix ../../packages/mcp-server

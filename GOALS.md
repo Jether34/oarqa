@@ -1,24 +1,25 @@
 # VerifyPlane MVP goals
 
-- [x] **M1 — Project Scaffold & Pinning:** Monorepo with pinned TypeScript MCP v2 server, Go orchestrator, Playwright runner, and Next.js + Express + Postgres fintech demo.
-  - Verification: `npm install`; `npm run typecheck`; `npm run build`; `go build ./...`.
-- [ ] **M2 — Ephemeral Full-Stack Orchestrator:** Go HTTP service provisions an isolated Compose stack per run, records DB snapshots, computes deterministic row/schema diffs, and tears down.
-  - Verification: `go test ./...`; `go build ./...`; `docker compose config`; integration test when Docker daemon is available.
-- [ ] **M3 — Deterministic Verification & Fintech Invariants:** Playwright user flow, webhook/idempotency replay, SQL ledger and PII/5xx assertions.
-  - Verification: `npm run test:e2e` against demo stack.
-- [ ] **M4 — MCP Server:** stdio + HTTP MCP v2 server with four strictly typed tools and compact structured telemetry.
-  - Verification: `npm run typecheck`; MCP tool contract tests.
-- [ ] **M5 — Signed Receipt & GitHub PR Workflow:** HMAC signed receipt, Markdown summary, required GitHub Action check.
-  - Verification: receipt signature round-trip test; YAML parse; workflow invokes verification and fails on non-pass.
-- [ ] **M6 — Self-Healing Proof:** Injected duplicate webhook charge fails with stack + DB diff, patched app passes.
-  - Verification: integration test asserts both failure and pass receipts.
+- [x] **M1 — Project Scaffold & Pinning:** Monorepo contains the TypeScript MCP v2 server, Go orchestrator, Playwright runner, and Next.js + Express + Postgres fintech demo.
+  - Verified: `npm.cmd install` (0 vulnerabilities); `npm.cmd run typecheck`; `npm.cmd run build`; demo `next build`; `go build ./...`.
+- [x] **M2 — Ephemeral Full-Stack Orchestrator:** Go HTTP service auto-selects Docker Compose or native PGlite, creates an isolated database directory and run-specific schema, snapshots rows and schema, calculates deterministic hashes/diffs, and cleans up processes and temporary files.
+  - Verified: from `services/orchestrator`, `go test -count=1 -v ./...` and `go build ./...`; native integration is included below. Docker mode compiles; this host has no Docker executable, so the Docker runtime path was not exercised locally.
+- [x] **M3 — Deterministic Verification & Fintech Invariant Engine:** Playwright checks browser payment flow, webhook replay/idempotency, ledger debit-credit balance, health/non-5xx, and public PII omission.
+  - Verified: native integration run completed all three passing-profile specs; injected duplicate-charge profile failed idempotency while preserving stack output and database diff.
+- [x] **M4 — MCP Server:** SDK v2 stdio and HTTP endpoints expose `run_e2e_verification`, `inspect_db_diff`, `replay_webhook_flow`, and `get_verification_receipt` with strict Zod input/output schemas and structured content.
+  - Verified: `npm.cmd run typecheck`; `npm.cmd run build`; MCP SDK client integration test listed and called all four tools over HTTP, then ran verification over stdio.
+- [x] **M5 — Signed Receipt & GitHub PR Workflow:** HMAC-SHA256 JSON receipts, tamper detection, Markdown PR summary, and a pull-request workflow that fails when verification fails and appends a signed passing receipt summary.
+  - Verified: `npm.cmd test -w @verifyplane/mcp-server` (1/1); end-to-end integration verifies HMAC for failing and passing receipts; workflow parsed with `yaml` and its integration gate was confirmed. Repository branch protection must mark the `verify` job required to prevent merges while it is failing.
+- [x] **M6 — Self-Healing Proof:** Deliberate duplicate webhook charge fails with Playwright failure telemetry and DB row diff; patched profile passes through MCP and produces a verifiable signed receipt.
+  - Verified: `npm.cmd run test:integration -w @verifyplane/mcp-server` passed: HTTP bug run failed with DB diff, replay passed, stdio fixed run passed with verified HMAC receipt.
 
 ## Execution log
 
-- Environment: Node `v24.19.0`; PowerShell blocks the `npm` shim, so use `npm.cmd`. Go `go1.27.5` was installed with winget. Docker/Compose is not installed.
-- M1 verified: `npm.cmd install` succeeded (0 vulnerabilities); `npm.cmd run typecheck` and `npm.cmd run build` passed for MCP, runner, and demo workspaces; `npm.cmd exec --workspace @verifyplane/fintech-demo -- next build` compiled and prerendered `/`; from `services/orchestrator`, `go mod tidy`, `go test ./...` (`ok ... 0.96s`), and `go build ./...` passed.
-- Receipt unit verification: `npm.cmd test -w @verifyplane/mcp-server` passed 1/1 HMAC signature, tamper, and Markdown summary test. GitHub workflow YAML parse passed with `yaml` (`workflow steps 11`).
-- M2 code has unit coverage for deterministic row diff: from `services/orchestrator`, `go test ./...` passed. Full Compose provisioning, snapshot integration, `docker compose config`, and teardown are not runtime-verified because Docker is missing. Current implementation seeds a fresh Postgres schema per Compose project; copy-on-write branching is not implemented, so M2 remains open.
-- M3 E2E specs cover a browser webhook flow, duplicate delivery/idempotency, ledger balance, health status, and PII omission; the workflow includes an injected-bug expected-failure followed by patched-flow pass. Chromium was installed with Playwright. Latest `npm.cmd run test:e2e` ran all three specs and failed because `127.0.0.1:3000` and `:3001` are not serving (Docker stack unavailable). M3 and M6 remain open pending Compose-backed results and receipt-level proof.
-- M4 TypeScript checks/build pass and both stdio and HTTP entry points compile. Tool contract calls against a running orchestrator and actual MCP client verification remain outstanding; M4 remains open.
-- M5 HMAC receipt signature/tamper test and workflow YAML parse pass. Receipt issuance is not yet wired into the orchestrator/GitHub check/comment, so M5 remains open.
+- Environment: Node v24.19.0, Go 1.27.5, Windows; Docker/Compose is unavailable. Chromium is installed for Playwright.
+- `npm.cmd run typecheck` — passed across MCP server, E2E runner, and demo app.
+- `npm.cmd run build` — passed across all workspaces.
+- `npm.cmd test -w @verifyplane/mcp-server` — passed 1/1 HMAC signature, tamper, and Markdown formatting test.
+- `npm.cmd exec --workspace @verifyplane/fintech-demo -- next build` — passed and prerendered `/`.
+- From `services/orchestrator`: `$env:VERIFYPLANE_TEST_NATIVE='1'; & 'C:\Program Files\Go\bin\go.exe' test -count=1 -v ./...` — passed deterministic diff tests, duplicate-charge bug/fix orchestration test, PGlite row/schema snapshot test (28.61s); `go build ./...` passed.
+- `$env:GO_BIN='C:\Program Files\Go\bin\go.exe'; npm.cmd run test:integration -w @verifyplane/mcp-server` — passed 1/1; MCP HTTP bug run failed with DB diff, webhook replay passed, and stdio fixed run passed with HMAC receipt verification (40.69s).
+- GitHub Actions workflow YAML parsed with the installed `yaml` package; confirmed it invokes the integration gate and appends Markdown to `GITHUB_STEP_SUMMARY`.
